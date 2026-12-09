@@ -42,3 +42,9 @@ rule (both payments), Express NEEDS_POLICY_REVIEW gate, CSV importer + reconcili
 
 Not done: Postgres persistence + durable worker, real Shopify sync, Blue Dart live adapter (contract needed),
 rule editor/drag reorder, import upload UI. Live writes are off everywhere.
+
+## Catalog, holds & packing v4 (`packages/core/src/catalog.ts`)
+- Products matched by exact Shopify product id (`SA_CATALOG`), never by title. Unknown product → `UNKNOWN_PRODUCT` hold.
+- `evaluateHolds()`: whole order held for Telugu/Kannada calendars, posters/acrylic frames, and "Pack of 10+" bulk variants (policy-configurable).
+- `estimatePackage()`: packing sheet v4 — single small manuscript 17x8x5 / 200 g, Hanuman Chalisa "2" 17x7x7, desk calendar 300 g (2 = 500 g), wall tube 36x7x7 / 300 g, large manuscripts 23x10x7 / 550 g. Mixed classes → largest box + summed weight with basis `ESTIMATE` (review before booking).
+- `guardAgainstDoubleShip()`: blocks cancelled, fulfilled/partially fulfilled, or any order that already has a tracking number — run against live Shopify state right before booking.
