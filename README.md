@@ -55,3 +55,9 @@ rule editor/drag reorder, import upload UI. Live writes are off everywhere.
 - Order id sent = `businessRef`; network errors, 5xx/429 and "duplicate order" become UNKNOWN_OUTCOME so the ledger reconciles by reference before any retry.
 - Status map: UD Manifested/Not Picked → BOOKED, UD In Transit/Pending → IN_TRANSIT (NDR when the instruction says so), UD Dispatched → OUT_FOR_DELIVERY, DL Delivered → DELIVERED, RT → RTO_IN_TRANSIT, DL RTO → RTO_DELIVERED, CN → CANCELLED, rest UNMAPPED.
 - Rollout: staging token → LIVE_READ on production (track/label a few real AWBs, check response shapes) → LIVE_WRITE.
+
+## Velocity adapter (`packages/core/src/adapters/velocity.ts`) — Blue Dart via Velocity
+- Two-step booking: `forward-order` (creates shipment) → `forward-order-shipment` with the mapped `carrier_id` (AWB + label URL). If the AWB step fails, a retry reuses the created shipment instead of creating a second order (in-process only).
+- `VELOCITY_CARRIER_MAP` maps our service ids to Velocity carrier ids; an unmapped service is refused before any call.
+- Tracking uses `shipment_status` (authoritative) + activities; reconcile needs an exact `order_display_id` with a tracking number.
+- Weight is sent in kg (doc sample 0.50) — **verify on the live account first**.
