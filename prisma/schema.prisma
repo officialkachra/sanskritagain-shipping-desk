@@ -334,6 +334,8 @@ model BookingAttempt {
   providerCode String?
   correlationId String
   rawRedacted Json?
+
+  @@index([shipmentId])
 }
 
 model Document {
