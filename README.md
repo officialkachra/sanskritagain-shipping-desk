@@ -61,3 +61,8 @@ rule editor/drag reorder, import upload UI. Live writes are off everywhere.
 - `VELOCITY_CARRIER_MAP` maps our service ids to Velocity carrier ids; an unmapped service is refused before any call.
 - Tracking uses `shipment_status` (authoritative) + activities; reconcile needs an exact `order_display_id` with a tracking number.
 - Weight is sent in kg (doc sample 0.50) — **verify on the live account first**.
+
+## Shopify sync (`packages/core/src/shopify-sync.ts`)
+- `ShopifyClient.unfulfilledOrders(from, to)`: paginated read of open, unfulfilled orders (fields validated against the live Admin schema on 9 Dec 2026).
+- `toDispatchCandidate()` → READY / REVIEW (packing estimate) / HOLD (catalog rule) / BLOCKED (already shipped, cancelled, bad pincode/phone). COD amount = Shopify outstanding amount.
+- `fulfillWithTracking()`: re-reads the order, runs the double-ship guard, then `fulfillmentCreate` on open fulfillment orders with our AWB + `TRACKING_PAGE_BASE?awb=` link. Off unless `SHOPIFY_WRITEBACK=true`.
