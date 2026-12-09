@@ -66,3 +66,8 @@ rule editor/drag reorder, import upload UI. Live writes are off everywhere.
 - `ShopifyClient.unfulfilledOrders(from, to)`: paginated read of open, unfulfilled orders (fields validated against the live Admin schema on 9 Dec 2026).
 - `toDispatchCandidate()` → READY / REVIEW (packing estimate) / HOLD (catalog rule) / BLOCKED (already shipped, cancelled, bad pincode/phone). COD amount = Shopify outstanding amount.
 - `fulfillWithTracking()`: re-reads the order, runs the double-ship guard, then `fulfillmentCreate` on open fulfillment orders with our AWB + `TRACKING_PAGE_BASE?awb=` link. Off unless `SHOPIFY_WRITEBACK=true`.
+
+## Live screens
+- **`/ship` — Bulk ship (live), admin only.** Pick IST dates → unfulfilled Shopify orders grouped READY / REVIEW / HOLD / BLOCKED with the reason, box and weight. Choose courier (Delhivery direct, Blue Dart Surface/Air via Velocity), tick confirmation, book. Every order is re-read from Shopify right before booking; results show AWB, Shopify fulfillment status and Delhivery 4×6 label links.
+- **`/track?awb=` — public customer tracking page.** No login (only this exact path is public). Delhivery first, then Velocity; 5-minute cache; NDR/RTO notes point customers to WhatsApp. Set `TRACKING_PAGE_BASE` to this URL so Shopify fulfillments (and the Meta WhatsApp message) link here.
+- The live booking ledger is in memory: it blocks double clicks within one server, but a Postgres ledger is required before running more than one instance.
