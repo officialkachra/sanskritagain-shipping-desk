@@ -48,3 +48,10 @@ rule editor/drag reorder, import upload UI. Live writes are off everywhere.
 - `evaluateHolds()`: whole order held for Telugu/Kannada calendars, posters/acrylic frames, and "Pack of 10+" bulk variants (policy-configurable).
 - `estimatePackage()`: packing sheet v4 — single small manuscript 17x8x5 / 200 g, Hanuman Chalisa "2" 17x7x7, desk calendar 300 g (2 = 500 g), wall tube 36x7x7 / 300 g, large manuscripts 23x10x7 / 550 g. Mixed classes → largest box + summed weight with basis `ESTIMATE` (review before booking).
 - `guardAgainstDoubleShip()`: blocks cancelled, fulfilled/partially fulfilled, or any order that already has a tracking number — run against live Shopify state right before booking.
+
+## Delhivery B2C adapter (`packages/core/src/adapters/delhivery.ts`)
+- Request contract from the Delhivery One developer portal (create `/api/cmu/create.json`, track `/api/v1/packages/json/`, label `/api/p/packing_slip`).
+- Inert unless `DELHIVERY_API_TOKEN`, `DELHIVERY_PICKUP_LOCATION` and `DELHIVERY_LIVE_READ` / `DELHIVERY_LIVE_WRITE` are set; `DELHIVERY_ENV=production` switches host.
+- Order id sent = `businessRef`; network errors, 5xx/429 and "duplicate order" become UNKNOWN_OUTCOME so the ledger reconciles by reference before any retry.
+- Status map: UD Manifested/Not Picked → BOOKED, UD In Transit/Pending → IN_TRANSIT (NDR when the instruction says so), UD Dispatched → OUT_FOR_DELIVERY, DL Delivered → DELIVERED, RT → RTO_IN_TRANSIT, DL RTO → RTO_DELIVERED, CN → CANCELLED, rest UNMAPPED.
+- Rollout: staging token → LIVE_READ on production (track/label a few real AWBs, check response shapes) → LIVE_WRITE.
