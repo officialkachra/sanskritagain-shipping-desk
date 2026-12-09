@@ -56,9 +56,13 @@ export class ShopifyClient {
     const res = await this.f(`https://${this.cfg.shopDomain}/admin/oauth/access_token`, {
       method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ grant_type: "client_credentials", client_id: this.cfg.clientId!, client_secret: this.cfg.clientSecret! }).toString() });
-    let body: { access_token?: string; expires_in?: number; error?: string; error_description?: string } = {};
-    try { body = await res.json() as typeof body; } catch { /* non-JSON */ }
-    if (!res.ok || !body.access_token) throw new Error(`Shopify token ${res.status}: ${body.error_description ?? body.error ?? "client credentials grant failed"}`);
+    const raw = await res.text().catch(() => "");
+    let body: { access_token?: string; expires_in?: number; error?: string; error_description?: string; errors?: unknown } = {};
+    try { body = JSON.parse(raw) as typeof body; } catch { /* non-JSON */ }
+    if (!res.ok || !body.access_token) {
+      const why = body.error_description ?? body.error ?? (body.errors ? JSON.stringify(body.errors) : raw.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 200));
+      throw new Error(`Shopify token ${res.status} from ${this.cfg.shopDomain}: ${why || "client credentials grant failed"}`);
+    }
     tokenCache.set(key, { token: body.access_token, expiresAt: now + (body.expires_in ?? 86399) * 1000 });
     return body.access_token;
   }
@@ -156,8 +160,9 @@ export function toDispatchCandidate(o: ShopifyOrder, catalog: readonly CatalogEn
 export const trackingUrlFor = (base: string, awb: string) => `${base.replace(/\/$/, "")}?awb=${encodeURIComponent(awb)}`;
 
 export function shopifyFromEnv(env: Record<string, string | undefined>): ShopifyClient | null {
-  const d = env.SHOPIFY_SHOP_DOMAIN, t = env.SHOPIFY_ADMIN_ACCESS_TOKEN, v = env.SHOPIFY_API_VERSION;
-  const id = env.SHOPIFY_CLIENT_ID, secret = env.SHOPIFY_CLIENT_SECRET;
+  const clean = (x?: string) => x?.trim() || undefined;
+  const d = clean(env.SHOPIFY_SHOP_DOMAIN)?.replace(/^https?:\/\//, "").replace(/\/.*$/, ""), t = clean(env.SHOPIFY_ADMIN_ACCESS_TOKEN), v = clean(env.SHOPIFY_API_VERSION);
+  const id = clean(env.SHOPIFY_CLIENT_ID), secret = clean(env.SHOPIFY_CLIENT_SECRET);
   if (!d || !v || !(t || (id && secret))) return null;
   return new ShopifyClient({ shopDomain: d, apiVersion: v, writebackEnabled: env.SHOPIFY_WRITEBACK === "true",
     ...(t ? { accessToken: t } : { clientId: id, clientSecret: secret }) });
