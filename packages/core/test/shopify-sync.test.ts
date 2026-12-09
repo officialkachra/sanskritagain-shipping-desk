@@ -90,7 +90,7 @@ describe("Shopify client credentials (Dev Dashboard app)", () => {
     _clearShopifyTokenCache();
     const calls: { url: string; init: any }[] = [];
     const f = (async (url: string, init: any) => { calls.push({ url, init });
-      if (url.endsWith("/admin/oauth/access_token")) return { ok: true, status: 200, json: async () => ({ access_token: "shpat_x", expires_in: 86399 }) };
+      if (url.endsWith("/admin/oauth/access_token")) return { ok: true, status: 200, text: async () => JSON.stringify({ access_token: "shpat_x", expires_in: 86399 }) };
       return okGql(); }) as unknown as typeof fetch;
     let t = 1_000_000;
     const c = new ShopifyClient({ shopDomain: "s.myshopify.com", clientId: "cid", clientSecret: "sec", apiVersion: "2026-01", fetchImpl: f, writebackEnabled: false, now: () => t });
@@ -104,12 +104,25 @@ describe("Shopify client credentials (Dev Dashboard app)", () => {
   });
   it("fails closed when the grant is refused", async () => {
     _clearShopifyTokenCache();
-    const f = (async () => ({ ok: false, status: 400, json: async () => ({ error: "shop_not_permitted" }) })) as unknown as typeof fetch;
+    const f = (async () => ({ ok: false, status: 400, text: async () => JSON.stringify({ error: "shop_not_permitted" }) })) as unknown as typeof fetch;
     const c = new ShopifyClient({ shopDomain: "s", clientId: "a", clientSecret: "b", apiVersion: "v", fetchImpl: f, writebackEnabled: false });
     await expect(c.gql("{shop{name}}")).rejects.toThrow(/shop_not_permitted/);
   });
   it("shopifyFromEnv accepts client id+secret", () => {
     expect(shopifyFromEnv({ SHOPIFY_SHOP_DOMAIN: "x", SHOPIFY_API_VERSION: "v", SHOPIFY_CLIENT_ID: "a", SHOPIFY_CLIENT_SECRET: "b" })).not.toBeNull();
     expect(shopifyFromEnv({ SHOPIFY_SHOP_DOMAIN: "x", SHOPIFY_API_VERSION: "v", SHOPIFY_CLIENT_ID: "a" })).toBeNull();
+  });
+});
+
+describe("Shopify token diagnostics", () => {
+  it("surfaces a non-JSON error body and trims env values", async () => {
+    _clearShopifyTokenCache();
+    const seen: string[] = [];
+    const f = (async (url: string, init: any) => { seen.push(url, String(init.body)); return { ok: false, status: 400, text: async () => "<html><body><h1>Oauth error invalid_request: bad client</h1></body></html>" }; }) as unknown as typeof fetch;
+    const c = shopifyFromEnv({ SHOPIFY_SHOP_DOMAIN: " https://s.myshopify.com/ ", SHOPIFY_API_VERSION: "2026-01", SHOPIFY_CLIENT_ID: " cid \n", SHOPIFY_CLIENT_SECRET: "sec " })!;
+    (c as any).f = f;
+    await expect(c.gql("{shop{name}}")).rejects.toThrow(/invalid_request: bad client/);
+    expect(seen[0]).toBe("https://s.myshopify.com/admin/oauth/access_token");
+    expect(seen[1]).toContain("client_id=cid&client_secret=sec");
   });
 });
