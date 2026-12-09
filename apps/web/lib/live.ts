@@ -51,7 +51,7 @@ export function istDayRange(fromDay: string, toDay: string): [string, string] {
 }
 
 export async function loadCandidates(fromDay: string, toDay: string): Promise<DispatchCandidate[]> {
-  const s = shopify(); if (!s) throw new Error("Shopify is not configured (SHOPIFY_SHOP_DOMAIN, SHOPIFY_ADMIN_ACCESS_TOKEN, SHOPIFY_API_VERSION).");
+  const s = shopify(); if (!s) throw new Error("Shopify is not configured (SHOPIFY_SHOP_DOMAIN, SHOPIFY_API_VERSION, and SHOPIFY_CLIENT_ID + SHOPIFY_CLIENT_SECRET or a legacy SHOPIFY_ADMIN_ACCESS_TOKEN).");
   const [a, b] = istDayRange(fromDay, toDay);
   return (await s.unfulfilledOrders(a, b)).map(o => toDispatchCandidate(o));
 }

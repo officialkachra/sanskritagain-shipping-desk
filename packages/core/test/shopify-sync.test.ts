@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { paymentOf, ShopifyClient, shopifyFromEnv, toDispatchCandidate, trackingUrlFor, type ShopifyOrder } from "../src";
+import { _clearShopifyTokenCache, paymentOf, ShopifyClient, shopifyFromEnv, toDispatchCandidate, trackingUrlFor, type ShopifyOrder } from "../src";
 
 const order = (o: Partial<ShopifyOrder> = {}): ShopifyOrder => ({
   id: "gid://shopify/Order/1", name: "SA70001", legacyResourceId: "1", createdAt: "2026-12-08T11:21:09Z", cancelledAt: null,
@@ -81,5 +81,35 @@ describe("client", () => {
   });
   it("env needs a pinned API version", () => {
     expect(shopifyFromEnv({ SHOPIFY_SHOP_DOMAIN: "x", SHOPIFY_ADMIN_ACCESS_TOKEN: "t" })).toBeNull();
+  });
+});
+
+describe("Shopify client credentials (Dev Dashboard app)", () => {
+  const okGql = () => ({ ok: true, status: 200, json: async () => ({ data: { shop: { name: "x" } } }) });
+  it("exchanges client id+secret once and reuses the cached token", async () => {
+    _clearShopifyTokenCache();
+    const calls: { url: string; init: any }[] = [];
+    const f = (async (url: string, init: any) => { calls.push({ url, init });
+      if (url.endsWith("/admin/oauth/access_token")) return { ok: true, status: 200, json: async () => ({ access_token: "shpat_x", expires_in: 86399 }) };
+      return okGql(); }) as unknown as typeof fetch;
+    let t = 1_000_000;
+    const c = new ShopifyClient({ shopDomain: "s.myshopify.com", clientId: "cid", clientSecret: "sec", apiVersion: "2026-01", fetchImpl: f, writebackEnabled: false, now: () => t });
+    await c.gql("{shop{name}}"); await c.gql("{shop{name}}");
+    expect(calls.filter(x => x.url.endsWith("/access_token")).length).toBe(1);
+    expect(calls[0]!.init.body).toContain("grant_type=client_credentials");
+    expect(calls[1]!.init.headers["X-Shopify-Access-Token"]).toBe("shpat_x");
+    t += 86399 * 1000; // past expiry → refresh
+    await c.gql("{shop{name}}");
+    expect(calls.filter(x => x.url.endsWith("/access_token")).length).toBe(2);
+  });
+  it("fails closed when the grant is refused", async () => {
+    _clearShopifyTokenCache();
+    const f = (async () => ({ ok: false, status: 400, json: async () => ({ error: "shop_not_permitted" }) })) as unknown as typeof fetch;
+    const c = new ShopifyClient({ shopDomain: "s", clientId: "a", clientSecret: "b", apiVersion: "v", fetchImpl: f, writebackEnabled: false });
+    await expect(c.gql("{shop{name}}")).rejects.toThrow(/shop_not_permitted/);
+  });
+  it("shopifyFromEnv accepts client id+secret", () => {
+    expect(shopifyFromEnv({ SHOPIFY_SHOP_DOMAIN: "x", SHOPIFY_API_VERSION: "v", SHOPIFY_CLIENT_ID: "a", SHOPIFY_CLIENT_SECRET: "b" })).not.toBeNull();
+    expect(shopifyFromEnv({ SHOPIFY_SHOP_DOMAIN: "x", SHOPIFY_API_VERSION: "v", SHOPIFY_CLIENT_ID: "a" })).toBeNull();
   });
 });

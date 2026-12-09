@@ -26,17 +26,46 @@ export interface ShopifyOrder {
   fulfillments: { trackingInfo: { number: string | null; company: string | null; url: string | null }[] }[];
 }
 
-export interface ShopifyClientConfig { shopDomain: string; accessToken: string; apiVersion: string; fetchImpl?: typeof fetch; writebackEnabled: boolean }
+export interface ShopifyClientConfig {
+  shopDomain: string; apiVersion: string; fetchImpl?: typeof fetch; writebackEnabled: boolean;
+  /** Legacy admin-created custom app token (static). */
+  accessToken?: string;
+  /** Dev Dashboard app (2026+): exchanged for a 24h token via the client credentials grant. */
+  clientId?: string; clientSecret?: string;
+  now?: () => number;
+}
+
+/** Process-wide cache so every request reuses one 24h token per app+shop. */
+const tokenCache = new Map<string, { token: string; expiresAt: number }>();
+export const _clearShopifyTokenCache = () => tokenCache.clear();
 
 export class ShopifyClient {
   private f: typeof fetch;
   constructor(private cfg: ShopifyClientConfig) {
-    if (!cfg.shopDomain || !cfg.accessToken || !cfg.apiVersion) throw new Error("Shopify domain, token and pinned API version are required");
+    const hasCreds = !!cfg.accessToken || (!!cfg.clientId && !!cfg.clientSecret);
+    if (!cfg.shopDomain || !hasCreds || !cfg.apiVersion) throw new Error("Shopify domain, credentials (token or client id+secret) and pinned API version are required");
     this.f = cfg.fetchImpl ?? fetch;
   }
+  /** Static token, or a cached client-credentials token refreshed 10 minutes before expiry. */
+  async token(): Promise<string> {
+    if (this.cfg.accessToken) return this.cfg.accessToken;
+    const now = (this.cfg.now ?? Date.now)();
+    const key = `${this.cfg.shopDomain}|${this.cfg.clientId}`;
+    const hit = tokenCache.get(key);
+    if (hit && hit.expiresAt - 10 * 60e3 > now) return hit.token;
+    const res = await this.f(`https://${this.cfg.shopDomain}/admin/oauth/access_token`, {
+      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "client_credentials", client_id: this.cfg.clientId!, client_secret: this.cfg.clientSecret! }).toString() });
+    let body: { access_token?: string; expires_in?: number; error?: string; error_description?: string } = {};
+    try { body = await res.json() as typeof body; } catch { /* non-JSON */ }
+    if (!res.ok || !body.access_token) throw new Error(`Shopify token ${res.status}: ${body.error_description ?? body.error ?? "client credentials grant failed"}`);
+    tokenCache.set(key, { token: body.access_token, expiresAt: now + (body.expires_in ?? 86399) * 1000 });
+    return body.access_token;
+  }
   async gql<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
+    const tok = await this.token();
     const res = await this.f(`https://${this.cfg.shopDomain}/admin/api/${this.cfg.apiVersion}/graphql.json`, {
-      method: "POST", headers: { "Content-Type": "application/json", "X-Shopify-Access-Token": this.cfg.accessToken }, body: JSON.stringify({ query, variables }) });
+      method: "POST", headers: { "Content-Type": "application/json", "X-Shopify-Access-Token": tok }, body: JSON.stringify({ query, variables }) });
     const body = await res.json() as { data?: T; errors?: { message: string }[] };
     if (!res.ok || body.errors?.length) throw new Error(`Shopify ${res.status}: ${body.errors?.map(e => e.message).join("; ") ?? "request failed"}`);
     return body.data as T;
@@ -128,6 +157,8 @@ export const trackingUrlFor = (base: string, awb: string) => `${base.replace(/\/
 
 export function shopifyFromEnv(env: Record<string, string | undefined>): ShopifyClient | null {
   const d = env.SHOPIFY_SHOP_DOMAIN, t = env.SHOPIFY_ADMIN_ACCESS_TOKEN, v = env.SHOPIFY_API_VERSION;
-  if (!d || !t || !v) return null;
-  return new ShopifyClient({ shopDomain: d, accessToken: t, apiVersion: v, writebackEnabled: env.SHOPIFY_WRITEBACK === "true" });
+  const id = env.SHOPIFY_CLIENT_ID, secret = env.SHOPIFY_CLIENT_SECRET;
+  if (!d || !v || !(t || (id && secret))) return null;
+  return new ShopifyClient({ shopDomain: d, apiVersion: v, writebackEnabled: env.SHOPIFY_WRITEBACK === "true",
+    ...(t ? { accessToken: t } : { clientId: id, clientSecret: secret }) });
 }
