@@ -7,7 +7,7 @@ export interface IntegrationStatus {
 }
 
 const SPEC: Record<IntegrationKey, { label: string; vars: string[]; note: string }> = {
-  SHOPIFY: { label: "Shopify Admin (read sync + fulfillment writeback)", vars: ["SHOPIFY_SHOP_DOMAIN", "SHOPIFY_ADMIN_ACCESS_TOKEN", "SHOPIFY_API_VERSION"], note: "Writeback only when SHOPIFY_WRITEBACK=true. Webhooks additionally need SHOPIFY_APP_SECRET." },
+  SHOPIFY: { label: "Shopify Admin (read sync + fulfillment writeback)", vars: ["SHOPIFY_SHOP_DOMAIN", "SHOPIFY_CLIENT_ID", "SHOPIFY_CLIENT_SECRET", "SHOPIFY_API_VERSION"], note: "Dev Dashboard app (client credentials, 24h token auto-refreshed); a legacy SHOPIFY_ADMIN_ACCESS_TOKEN also works. Writeback only when SHOPIFY_WRITEBACK=true. Webhooks additionally need SHOPIFY_APP_SECRET." },
   BLUEDART: { label: "Blue Dart (direct)", vars: ["BLUEDART_ACCOUNT_CONFIG_SECRET_REF"], note: "Not used now — Blue Dart is booked via Velocity." },
   DELHIVERY: { label: "Delhivery B2C", vars: ["DELHIVERY_API_TOKEN", "DELHIVERY_PICKUP_LOCATION"], note: "Request contract read from Delhivery One portal (9 Dec 2026); confirm response shapes in LIVE_READ. DELHIVERY_ENV=production for the live host." },
   VELOCITY: { label: "Velocity (Blue Dart Surface/Air)", vars: ["VELOCITY_API_KEY", "VELOCITY_WAREHOUSE_ID", "VELOCITY_PICKUP_LOCATION", "VELOCITY_CARRIER_MAP"], note: "Weight unit (kg assumed) and Blue Dart carrier_ids must be confirmed on the account." },
