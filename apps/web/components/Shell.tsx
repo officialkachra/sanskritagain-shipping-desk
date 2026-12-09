@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 const NAV: { group: string; items: { href: string; label: string }[] }[] = [
-  { group: "Operations", items: [{ href: "/", label: "Orders / Dispatch" }, { href: "/manifest", label: "Manifest" }] },
+  { group: "Operations", items: [{ href: "/ship", label: "Bulk ship (live)" }, { href: "/", label: "Orders / Dispatch" }, { href: "/manifest", label: "Manifest" }] },
   { group: "After dispatch", items: [{ href: "/tracking", label: "Tracking" }, { href: "/ndr", label: "NDR" }] },
   { group: "Configure", items: [{ href: "/rules", label: "Allocation Rules" }, { href: "/reports", label: "Reports" }, { href: "/settings", label: "Settings" }] },
 ];
