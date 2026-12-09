@@ -30,7 +30,7 @@ export default async function Ship({ searchParams }: { searchParams: Promise<{ f
     <div className="page">
       <div className="pagehead"><div><h1>Bulk ship (live)</h1>
         <p className="purpose">Unfulfilled Shopify orders → courier AWB → Shopify fulfillment with our tracking link. Each order is re-checked in Shopify right before booking.</p></div>
-        <div className="headacts"><span className="sync">Shopify: {st.shopify} · Delhivery: {st.delhivery} · Velocity: {st.velocity}</span></div></div>
+        <div className="headacts"><span className="sync">Shopify: {st.shopify} · Delhivery: {st.delhivery} · Velocity: {st.velocity} · Ledger: {st.ledger}</span></div></div>
       <form className="toolbar" method="get">
         <label className="lbl">From (IST)<input className="inp" type="date" name="from" defaultValue={from} /></label>
         <label className="lbl">To (IST)<input className="inp" type="date" name="to" defaultValue={to} /></label>

@@ -1,5 +1,5 @@
 /** Reports configuration presence only — never values. */
-export type IntegrationKey = "SHOPIFY" | "BLUEDART" | "DELHIVERY" | "AMAZON_SHIPPING" | "KWIKSHIP";
+export type IntegrationKey = "SHOPIFY" | "BLUEDART" | "DELHIVERY" | "VELOCITY" | "AMAZON_SHIPPING" | "KWIKSHIP";
 export type ConfigState = "NOT_CONFIGURED" | "CONFIGURED_CONTRACT_UNVERIFIED" | "READY_READ" | "READY_WRITE";
 export interface IntegrationStatus {
   key: IntegrationKey; label: string; state: ConfigState;
@@ -7,9 +7,10 @@ export interface IntegrationStatus {
 }
 
 const SPEC: Record<IntegrationKey, { label: string; vars: string[]; note: string }> = {
-  SHOPIFY: { label: "Shopify Admin (read sync)", vars: ["SHOPIFY_SHOP_DOMAIN", "SHOPIFY_ADMIN_ACCESS_TOKEN", "SHOPIFY_APP_SECRET"], note: "Read sync and fulfillment writeback are separate switches." },
-  BLUEDART: { label: "Blue Dart", vars: ["BLUEDART_ACCOUNT_CONFIG_SECRET_REF"], note: "Surface, Air and COD entitlements are separate. Booking/label/tracking contracts not yet obtained." },
-  DELHIVERY: { label: "Delhivery", vars: ["DELHIVERY_ACCOUNT_CONFIG_SECRET_REF"], note: "B2C contract not yet verified." },
+  SHOPIFY: { label: "Shopify Admin (read sync + fulfillment writeback)", vars: ["SHOPIFY_SHOP_DOMAIN", "SHOPIFY_ADMIN_ACCESS_TOKEN", "SHOPIFY_API_VERSION"], note: "Writeback only when SHOPIFY_WRITEBACK=true. Webhooks additionally need SHOPIFY_APP_SECRET." },
+  BLUEDART: { label: "Blue Dart (direct)", vars: ["BLUEDART_ACCOUNT_CONFIG_SECRET_REF"], note: "Not used now — Blue Dart is booked via Velocity." },
+  DELHIVERY: { label: "Delhivery B2C", vars: ["DELHIVERY_API_TOKEN", "DELHIVERY_PICKUP_LOCATION"], note: "Request contract read from Delhivery One portal (9 Dec 2026); confirm response shapes in LIVE_READ. DELHIVERY_ENV=production for the live host." },
+  VELOCITY: { label: "Velocity (Blue Dart Surface/Air)", vars: ["VELOCITY_API_KEY", "VELOCITY_WAREHOUSE_ID", "VELOCITY_PICKUP_LOCATION", "VELOCITY_CARRIER_MAP"], note: "Weight unit (kg assumed) and Blue Dart carrier_ids must be confirmed on the account." },
   AMAZON_SHIPPING: { label: "ATS / Amazon Shipping", vars: ["AMAZON_SHIPPING_ACCOUNT_CONFIG_SECRET_REF"], note: "India onboarding/auth not yet verified." },
   KWIKSHIP: { label: "Kwik Ship (optional)", vars: ["KWIKSHIP_ACCOUNT_CONFIG_SECRET_REF"], note: "Optional; scope and pilot limits unresolved. Disabled." },
 };

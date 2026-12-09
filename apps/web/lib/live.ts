@@ -1,13 +1,23 @@
 import "server-only";
-import { bulkDispatch, delhiveryFromEnv, MemoryLedger, shopifyFromEnv, toDispatchCandidate, velocityFromEnv, mergeEvents, currentStatus,
+import { bulkDispatch, delhiveryFromEnv, MemoryLedger, PgLedger, shopifyFromEnv, toDispatchCandidate, velocityFromEnv, mergeEvents, currentStatus,
   type BulkItemResult, type CarrierAdapter, type DispatchCandidate, type LiveService, type TrackingEvent, type VelocityOrderMeta,
-  type DelhiveryAdapter, type VelocityAdapter, type CanonicalStatus } from "@shipdesk/core";
+  type DelhiveryAdapter, type VelocityAdapter, type CanonicalStatus, type BookingLedger, type SqlClient } from "@shipdesk/core";
 
 // Live (non-demo) wiring. Every integration is inert unless its env switches are set — see .env.example.
-// NOTE: MemoryLedger is per-process. It stops double clicks, but a durable Postgres ledger is required before running more than one server.
+// Booking ledger: Postgres (DATABASE_URL) is required for live booking — it survives restarts and works across servers.
+// The in-memory ledger is only allowed when ALLOW_MEMORY_LEDGER=true (single local test server).
 const env = process.env as Record<string, string | undefined>;
-const g = globalThis as unknown as { __liveLedger?: MemoryLedger; __velMeta?: Map<string, VelocityOrderMeta> };
-const ledger = (g.__liveLedger ??= new MemoryLedger());
+const g = globalThis as unknown as { __liveLedger?: MemoryLedger; __velMeta?: Map<string, VelocityOrderMeta>; __pgPool?: SqlClient };
+
+async function ledger(): Promise<BookingLedger> {
+  if (env.DATABASE_URL) {
+    if (!g.__pgPool) { const { Pool } = await import("pg"); g.__pgPool = new Pool({ connectionString: env.DATABASE_URL, max: 5 }) as unknown as SqlClient; }
+    return new PgLedger(g.__pgPool);
+  }
+  if (env.ALLOW_MEMORY_LEDGER === "true") return (g.__liveLedger ??= new MemoryLedger());
+  throw new Error("Set DATABASE_URL (Postgres) before live booking — the booking ledger must survive restarts.");
+}
+export const ledgerKind = () => (env.DATABASE_URL ? "postgres" : env.ALLOW_MEMORY_LEDGER === "true" ? "memory (test only)" : "missing");
 const velMeta = (g.__velMeta ??= new Map<string, VelocityOrderMeta>());
 
 export const shopify = () => shopifyFromEnv(env);
@@ -30,7 +40,7 @@ export function liveStatus() {
   return {
     shopify: s ? (env.SHOPIFY_WRITEBACK === "true" ? "read + writeback" : "read only") : "not configured",
     delhivery: d ? d.mode : "off", velocity: v ? v.mode : "off",
-    trackingBase: env.TRACKING_PAGE_BASE ?? "",
+    trackingBase: env.TRACKING_PAGE_BASE ?? "", ledger: ledgerKind(),
   };
 }
 
@@ -53,7 +63,8 @@ export async function runBulk(args: { courier: CourierKey; orderGids: string[]; 
   if (!adapter) throw new Error(`${c.label} is not switched on (see Settings → Integrations).`);
   if (adapter.mode !== "LIVE_WRITE") throw new Error(`${c.label} is in ${adapter.mode}; booking needs LIVE_WRITE.`);
   if (!env.TRACKING_PAGE_BASE) throw new Error("Set TRACKING_PAGE_BASE so Shopify gets our tracking link.");
-  return bulkDispatch({ orderGids: args.orderGids, includeReview: args.includeReview, shopify: s, adapter, ledger, service: c.service,
+  const led = await ledger();
+  return bulkDispatch({ orderGids: args.orderGids, includeReview: args.includeReview, shopify: s, adapter, ledger: led, service: c.service,
     pickupWarehouseId: "jaipur", trackingBase: env.TRACKING_PAGE_BASE, notifyCustomer: args.notifyCustomer, owner: args.owner, now: new Date(), liveWriteEnabled: true,
     beforeBook: cand => velMeta.set(cand.name, { orderDate: new Date(cand.createdAt), items: cand.items, subTotalRupees: cand.subTotalRupees }) });
 }

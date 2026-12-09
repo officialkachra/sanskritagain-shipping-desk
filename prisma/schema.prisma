@@ -315,6 +315,8 @@ model Shipment {
   snapshotHash String
   awb String? @unique
   bookingState BookingState
+  claimedAt DateTime?
+  updatedAt DateTime @default(now()) @updatedAt
   isExternalHistorical Boolean @default(false)
   parentShipmentId String?
   createdAt DateTime @default(now())
