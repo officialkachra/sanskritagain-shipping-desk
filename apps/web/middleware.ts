@@ -10,4 +10,4 @@ export async function middleware(req: NextRequest) {
   res.headers.set("X-Robots-Tag", "noindex, nofollow");
   return res;
 }
-export const config = { matcher: ["/((?!login|_next/static|_next/image|favicon.ico|robots.txt).*)"] };
+export const config = { matcher: ["/((?!login|api/mcp/|_next/static|_next/image|favicon.ico|robots.txt).*)"] };
